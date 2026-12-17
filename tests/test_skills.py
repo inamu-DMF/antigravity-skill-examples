@@ -1,30 +1,31 @@
-"""Tests for the three example skills and pptx_helper.py."""
+"""Tests for the three connected report-creation skills and build_report_pptx.py."""
 
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-import sys
-
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SCRIPTS_DIR = REPO_ROOT / ".agents" / "skills" / "pptx-toolkit" / "scripts"
+SCRIPTS_DIR = REPO_ROOT / ".agents" / "skills" / "report-pptx-builder" / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
-import pptx_helper  # noqa: E402
+import build_report_pptx  # noqa: E402
 
 
 class SkillMetadataTests(unittest.TestCase):
     SKILLS_DIR = REPO_ROOT / ".agents" / "skills"
 
     def test_three_skill_types_exist(self) -> None:
-        self.assertTrue((self.SKILLS_DIR / "company-slide-style" / "SKILL.md").is_file())
-        self.assertTrue((self.SKILLS_DIR / "internal-announcement" / "SKILL.md").is_file())
-        self.assertTrue((self.SKILLS_DIR / "internal-announcement" / "examples").is_dir())
+        self.assertTrue((self.SKILLS_DIR / "report-slide-style" / "SKILL.md").is_file())
+        self.assertTrue((self.SKILLS_DIR / "report-slide-draft" / "SKILL.md").is_file())
+        self.assertTrue((self.SKILLS_DIR / "report-slide-draft" / "examples").is_dir())
         self.assertGreaterEqual(
-            len(list((self.SKILLS_DIR / "internal-announcement" / "examples").glob("*.md"))), 2
+            len(list((self.SKILLS_DIR / "report-slide-draft" / "examples").glob("*.md"))), 2
         )
-        self.assertTrue((self.SKILLS_DIR / "pptx-toolkit" / "SKILL.md").is_file())
-        self.assertTrue((self.SKILLS_DIR / "pptx-toolkit" / "scripts" / "pptx_helper.py").is_file())
+        self.assertTrue((self.SKILLS_DIR / "report-pptx-builder" / "SKILL.md").is_file())
+        self.assertTrue(
+            (self.SKILLS_DIR / "report-pptx-builder" / "scripts" / "build_report_pptx.py").is_file()
+        )
 
     def test_frontmatter_name_matches_folder(self) -> None:
         for skill_dir in sorted(self.SKILLS_DIR.iterdir()):
@@ -36,24 +37,42 @@ class SkillMetadataTests(unittest.TestCase):
             self.assertIn("description: ", text)
 
 
-class PptxHelperTests(unittest.TestCase):
-    def test_create_read_and_replace(self) -> None:
+class ReportPptxBuilderTests(unittest.TestCase):
+    def test_build_read_and_replace(self) -> None:
+        spec = {
+            "title": "2026年11月度 営業実績報告",
+            "subtitle": "第一営業部 定例報告会",
+            "slides": [
+                {
+                    "heading": "結論：売上は目標比108%で達成",
+                    "bullets": ["月間売上：5,400万円", "新規契約件数：18件"],
+                },
+                {
+                    "heading": "次月の打ち手",
+                    "bullets": ["既存フォロー枠を週4時間確保"],
+                },
+            ],
+        }
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)
-            src = tmp_dir / "sample.pptx"
-            dst = tmp_dir / "updated.pptx"
+            src = tmp_dir / "report.pptx"
+            dst = tmp_dir / "report_next.pptx"
 
-            pptx_helper.create_minimal_pptx(src, "月次報告", "売上目標を達成\n次月も継続")
-            slides = pptx_helper.read_pptx(src)
-            self.assertEqual(len(slides), 1)
-            self.assertEqual(slides[0]["texts"], ["月次報告", "売上目標を達成", "次月も継続"])
+            count = build_report_pptx.build_report_pptx(spec, src)
+            self.assertEqual(count, 3)
 
-            count = pptx_helper.replace_text_in_pptx(src, dst, "月次報告", "四半期報告")
-            self.assertEqual(count, 1)
-            updated_slides = pptx_helper.read_pptx(dst)
+            slides = build_report_pptx.read_pptx(src)
+            self.assertEqual(len(slides), 3)
+            self.assertEqual(slides[0]["texts"], ["2026年11月度 営業実績報告", "第一営業部 定例報告会"])
             self.assertEqual(
-                updated_slides[0]["texts"], ["四半期報告", "売上目標を達成", "次月も継続"]
+                slides[1]["texts"],
+                ["結論：売上は目標比108%で達成", "・月間売上：5,400万円", "・新規契約件数：18件", "2"],
             )
+
+            replaced = build_report_pptx.replace_text_in_pptx(src, dst, "11月度", "12月度")
+            self.assertEqual(replaced, 1)
+            updated_slides = build_report_pptx.read_pptx(dst)
+            self.assertEqual(updated_slides[0]["texts"][0], "2026年12月度 営業実績報告")
 
 
 if __name__ == "__main__":

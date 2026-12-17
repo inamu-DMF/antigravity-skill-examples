@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Standard-library-only helper for reading, replacing text in, and creating .pptx files."""
+"""Standard-library-only PowerPoint (.pptx) builder, reader, and text replacer for report slides.
+
+Applies the company color palette from report-slide-style:
+  Primary: #1B365D | Accent: #0077C8 | Base: #FFFFFF / #F5F7FA | Text: #222222
+"""
 
 from __future__ import annotations
 
@@ -14,6 +18,14 @@ from xml.sax.saxutils import escape
 
 A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
 SLIDE_PATTERN = re.compile(r"^ppt/slides/slide(\d+)\.xml$")
+
+# Design tokens aligned with report-slide-style
+COLOR_PRIMARY = "1B365D"
+COLOR_ACCENT = "0077C8"
+COLOR_BG_LIGHT = "F5F7FA"
+COLOR_TEXT_DARK = "222222"
+COLOR_TEXT_MUTED = "555555"
+COLOR_WHITE = "FFFFFF"
 
 
 def _slide_sort_key(name: str) -> int:
@@ -74,24 +86,101 @@ def replace_text_in_pptx(input_path: Path, output_path: Path, old: str, new: str
     return replaced_count
 
 
-def create_minimal_pptx(output_path: Path, title: str, body: str) -> None:
-    """Create a minimal valid single-slide .pptx file using only the standard library."""
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    body_lines = [line for line in body.replace("\\n", "\n").splitlines() if line.strip()]
-    if not body_lines:
-        body_lines = [""]
+def _cover_slide_xml(title: str, subtitle: str) -> str:
+    return f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
+       xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+       xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/presentation">
+  <p:cSld>
+    <p:bg><p:bgPr><a:solidFill><a:srgbClr val="{COLOR_PRIMARY}"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>
+    <p:spTree>
+      <p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>
+      <p:grpSpPr/>
+      <p:sp>
+        <p:nvSpPr><p:cNvPr id="2" name="AccentBar"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
+        <p:spPr><a:xfrm><a:off x="762000" y="2200000"/><a:ext cx="120000" cy="2200000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="{COLOR_ACCENT}"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr>
+        <p:txBody><a:bodyPr/><a:lstStyle/><a:p/></p:txBody>
+      </p:sp>
+      <p:sp>
+        <p:nvSpPr><p:cNvPr id="3" name="CoverTitle"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
+        <p:spPr><a:xfrm><a:off x="1066800" y="2200000"/><a:ext cx="10200000" cy="1400000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>
+        <p:txBody><a:bodyPr wrap="square"/><a:lstStyle/><a:p><a:r><a:rPr lang="ja-JP" sz="4000" b="1"><a:solidFill><a:srgbClr val="{COLOR_WHITE}"/></a:solidFill></a:rPr><a:t>{escape(title)}</a:t></a:r></a:p></p:txBody>
+      </p:sp>
+      <p:sp>
+        <p:nvSpPr><p:cNvPr id="4" name="CoverSubtitle"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
+        <p:spPr><a:xfrm><a:off x="1066800" y="3650000"/><a:ext cx="10200000" cy="700000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>
+        <p:txBody><a:bodyPr wrap="square"/><a:lstStyle/><a:p><a:r><a:rPr lang="ja-JP" sz="2000"><a:solidFill><a:srgbClr val="{COLOR_BG_LIGHT}"/></a:solidFill></a:rPr><a:t>{escape(subtitle)}</a:t></a:r></a:p></p:txBody>
+      </p:sp>
+    </p:spTree>
+  </p:cSld>
+</p:sld>"""
 
-    body_paragraphs = "\n".join(
-        f'<a:p><a:r><a:rPr lang="ja-JP" sz="2000"/><a:t>{escape(line)}</a:t></a:r></a:p>'
-        for line in body_lines
+
+def _content_slide_xml(heading: str, bullets: list[str], page_num: int) -> str:
+    bullet_lines = bullets if bullets else [""]
+    paragraphs = "\n".join(
+        f'<a:p><a:pPr marL="228600" indent="-228600"/><a:r><a:rPr lang="ja-JP" sz="2000"><a:solidFill><a:srgbClr val="{COLOR_TEXT_DARK}"/></a:solidFill></a:rPr><a:t>・{escape(line)}</a:t></a:r></a:p>'
+        for line in bullet_lines
     )
 
-    content_types = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    return f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
+       xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+       xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/presentation">
+  <p:cSld>
+    <p:bg><p:bgPr><a:solidFill><a:srgbClr val="{COLOR_WHITE}"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>
+    <p:spTree>
+      <p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>
+      <p:grpSpPr/>
+      <p:sp>
+        <p:nvSpPr><p:cNvPr id="2" name="HeaderBand"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
+        <p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="12192000" cy="914400"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="{COLOR_PRIMARY}"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr>
+        <p:txBody><a:bodyPr anchor="ctr" lIns="609600"/><a:lstStyle/><a:p><a:r><a:rPr lang="ja-JP" sz="2400" b="1"><a:solidFill><a:srgbClr val="{COLOR_WHITE}"/></a:solidFill></a:rPr><a:t>{escape(heading)}</a:t></a:r></a:p></p:txBody>
+      </p:sp>
+      <p:sp>
+        <p:nvSpPr><p:cNvPr id="3" name="ContentCard"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
+        <p:spPr><a:xfrm><a:off x="609600" y="1280160"/><a:ext cx="10972800" cy="4800000"/></a:xfrm><a:prstGeom prst="roundRect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="{COLOR_BG_LIGHT}"/></a:solidFill><a:ln w="12700"><a:solidFill><a:srgbClr val="{COLOR_ACCENT}"/></a:solidFill></a:ln></p:spPr>
+        <p:txBody><a:bodyPr wrap="square" lIns="365760" rIns="365760" tIns="274320" bIns="274320"/><a:lstStyle/>{paragraphs}</p:txBody>
+      </p:sp>
+      <p:sp>
+        <p:nvSpPr><p:cNvPr id="4" name="PageNumber"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
+        <p:spPr><a:xfrm><a:off x="10800000" y="6300000"/><a:ext cx="800000" cy="350000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>
+        <p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr algn="r"/><a:r><a:rPr lang="ja-JP" sz="1200"><a:solidFill><a:srgbClr val="{COLOR_TEXT_MUTED}"/></a:solidFill></a:rPr><a:t>{page_num}</a:t></a:r></a:p></p:txBody>
+      </p:sp>
+    </p:spTree>
+  </p:cSld>
+</p:sld>"""
+
+
+def build_report_pptx(spec: dict[str, object], output_path: Path) -> int:
+    """Build a styled multi-slide report .pptx from a structured spec dictionary."""
+    title = str(spec.get("title", "報告資料"))
+    subtitle = str(spec.get("subtitle", ""))
+    raw_slides = spec.get("slides", [])
+    if not isinstance(raw_slides, list):
+        raise ValueError("spec['slides'] must be a list")
+
+    slide_xmls: list[str] = [_cover_slide_xml(title, subtitle)]
+    for idx, item in enumerate(raw_slides, start=2):
+        if not isinstance(item, dict):
+            raise ValueError("Each slide entry must be an object")
+        heading = str(item.get("heading", ""))
+        bullets_raw = item.get("bullets", [])
+        bullets = [str(b) for b in bullets_raw] if isinstance(bullets_raw, list) else []
+        slide_xmls.append(_content_slide_xml(heading, bullets, idx))
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    slide_overrides = "\n".join(
+        f'  <Override PartName="/ppt/slides/slide{i}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>'
+        for i in range(1, len(slide_xmls) + 1)
+    )
+    content_types = f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-officedocument.presentationml.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
   <Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>
-  <Override PartName="/ppt/slides/slide1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>
+{slide_overrides}
   <Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/>
   <Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>
 </Types>"""
@@ -101,20 +190,30 @@ def create_minimal_pptx(output_path: Path, title: str, body: str) -> None:
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/>
 </Relationships>"""
 
-    presentation = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    sld_ids = "\n".join(
+        f'    <p:sldId id="{255 + i}" r:id="rId{i + 1}"/>'
+        for i in range(1, len(slide_xmls) + 1)
+    )
+    presentation = f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
                 xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
                 xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/presentation">
   <p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst>
-  <p:sldIdLst><p:sldId id="256" r:id="rId2"/></p:sldIdLst>
+  <p:sldIdLst>
+{sld_ids}
+  </p:sldIdLst>
   <p:sldSz cx="12192000" cy="6858000"/>
   <p:notesSz cx="6858000" cy="9144000"/>
 </p:presentation>"""
 
-    presentation_rels = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    slide_rels_entries = "\n".join(
+        f'  <Relationship Id="rId{i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide{i}.xml"/>'
+        for i in range(1, len(slide_xmls) + 1)
+    )
+    presentation_rels = f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="slideMasters/slideMaster1.xml"/>
-  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/>
+{slide_rels_entries}
 </Relationships>"""
 
     slide_master = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -134,7 +233,7 @@ def create_minimal_pptx(output_path: Path, title: str, body: str) -> None:
     slide_layout = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <p:sldLayout xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
              xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-             xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/presentation" type="titleAndObj">
+             xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/presentation" type="blank">
   <p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld>
 </p:sldLayout>"""
 
@@ -143,34 +242,12 @@ def create_minimal_pptx(output_path: Path, title: str, body: str) -> None:
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="../slideMasters/slideMaster1.xml"/>
 </Relationships>"""
 
-    slide1 = f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
-       xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-       xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/presentation">
-  <p:cSld>
-    <p:spTree>
-      <p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>
-      <p:grpSpPr/>
-      <p:sp>
-        <p:nvSpPr><p:cNvPr id="2" name="Title"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr>
-        <p:spPr><a:xfrm><a:off x="609600" y="457200"/><a:ext cx="10972800" cy="1143000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>
-        <p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="ja-JP" sz="3200" b="1"/><a:t>{escape(title)}</a:t></a:r></a:p></p:txBody>
-      </p:sp>
-      <p:sp>
-        <p:nvSpPr><p:cNvPr id="3" name="Body"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr>
-        <p:spPr><a:xfrm><a:off x="609600" y="1828800"/><a:ext cx="10972800" cy="4343400"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>
-        <p:txBody><a:bodyPr/><a:lstStyle/>{body_paragraphs}</p:txBody>
-      </p:sp>
-    </p:spTree>
-  </p:cSld>
-</p:sld>"""
-
-    slide1_rels = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    slide_rels = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>
 </Relationships>"""
 
-    files = {
+    files: dict[str, str] = {
         "[Content_Types].xml": content_types,
         "_rels/.rels": root_rels,
         "ppt/presentation.xml": presentation,
@@ -179,18 +256,25 @@ def create_minimal_pptx(output_path: Path, title: str, body: str) -> None:
         "ppt/slideMasters/_rels/slideMaster1.xml.rels": slide_master_rels,
         "ppt/slideLayouts/slideLayout1.xml": slide_layout,
         "ppt/slideLayouts/_rels/slideLayout1.xml.rels": slide_layout_rels,
-        "ppt/slides/slide1.xml": slide1,
-        "ppt/slides/_rels/slide1.xml.rels": slide1_rels,
     }
+    for i, xml_text in enumerate(slide_xmls, start=1):
+        files[f"ppt/slides/slide{i}.xml"] = xml_text
+        files[f"ppt/slides/_rels/slide{i}.xml.rels"] = slide_rels
 
     with zipfile.ZipFile(output_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for rel_path, xml_text in files.items():
             zf.writestr(rel_path, xml_text.encode("utf-8"))
 
+    return len(slide_xmls)
+
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="PowerPoint (.pptx) helper")
+    parser = argparse.ArgumentParser(description="Report PowerPoint (.pptx) builder & editor")
     sub = parser.add_subparsers(dest="command", required=True)
+
+    p_build = sub.add_parser("build", help="Build a styled report .pptx from a JSON spec")
+    p_build.add_argument("spec", type=Path)
+    p_build.add_argument("output", type=Path)
 
     p_read = sub.add_parser("read", help="Read slide texts from a .pptx file")
     p_read.add_argument("input", type=Path)
@@ -202,12 +286,13 @@ def main(argv: list[str] | None = None) -> int:
     p_rep.add_argument("--old", required=True)
     p_rep.add_argument("--new", required=True)
 
-    p_create = sub.add_parser("create", help="Create a minimal single-slide .pptx file")
-    p_create.add_argument("output", type=Path)
-    p_create.add_argument("--title", required=True)
-    p_create.add_argument("--body", default="")
-
     args = parser.parse_args(argv)
+
+    if args.command == "build":
+        spec = json.loads(args.spec.read_text(encoding="utf-8"))
+        count = build_report_pptx(spec, args.output)
+        print(f"Built {count} slide(s) -> {args.output}")
+        return 0
 
     if args.command == "read":
         slides = read_pptx(args.input)
@@ -223,11 +308,6 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "replace":
         count = replace_text_in_pptx(args.input, args.output, args.old, args.new)
         print(f"Replaced {count} occurrence(s) -> {args.output}")
-        return 0
-
-    if args.command == "create":
-        create_minimal_pptx(args.output, args.title, args.body)
-        print(f"Created -> {args.output}")
         return 0
 
     return 1
