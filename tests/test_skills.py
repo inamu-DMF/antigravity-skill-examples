@@ -1,4 +1,4 @@
-"""Tests for the three connected report-creation skills and build_report_pptx.py."""
+"""Tests for the consolidated report-slide-creator skill and build_report_pptx.py."""
 
 import sys
 import tempfile
@@ -6,35 +6,25 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SCRIPTS_DIR = REPO_ROOT / ".agents" / "skills" / "report-pptx-builder" / "scripts"
+SKILL_DIR = REPO_ROOT / ".agents" / "skills" / "report-slide-creator"
+SCRIPTS_DIR = SKILL_DIR / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 import build_report_pptx  # noqa: E402
 
 
 class SkillMetadataTests(unittest.TestCase):
-    SKILLS_DIR = REPO_ROOT / ".agents" / "skills"
-
-    def test_three_skill_types_exist(self) -> None:
-        self.assertTrue((self.SKILLS_DIR / "report-slide-style" / "SKILL.md").is_file())
-        self.assertTrue((self.SKILLS_DIR / "report-slide-draft" / "SKILL.md").is_file())
-        self.assertTrue((self.SKILLS_DIR / "report-slide-draft" / "examples").is_dir())
-        self.assertGreaterEqual(
-            len(list((self.SKILLS_DIR / "report-slide-draft" / "examples").glob("*.md"))), 2
-        )
-        self.assertTrue((self.SKILLS_DIR / "report-pptx-builder" / "SKILL.md").is_file())
-        self.assertTrue(
-            (self.SKILLS_DIR / "report-pptx-builder" / "scripts" / "build_report_pptx.py").is_file()
-        )
+    def test_consolidated_skill_structure(self) -> None:
+        self.assertTrue((SKILL_DIR / "SKILL.md").is_file())
+        self.assertTrue((SKILL_DIR / "examples").is_dir())
+        self.assertGreaterEqual(len(list((SKILL_DIR / "examples").glob("*.md"))), 2)
+        self.assertTrue((SKILL_DIR / "scripts" / "build_report_pptx.py").is_file())
 
     def test_frontmatter_name_matches_folder(self) -> None:
-        for skill_dir in sorted(self.SKILLS_DIR.iterdir()):
-            if not skill_dir.is_dir():
-                continue
-            text = (skill_dir / "SKILL.md").read_text(encoding="utf-8")
-            self.assertTrue(text.startswith("---\n"))
-            self.assertIn(f"name: {skill_dir.name}\n", text)
-            self.assertIn("description: ", text)
+        text = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
+        self.assertTrue(text.startswith("---\n"))
+        self.assertIn("name: report-slide-creator\n", text)
+        self.assertIn("description: ", text)
 
 
 class ReportPptxBuilderTests(unittest.TestCase):
