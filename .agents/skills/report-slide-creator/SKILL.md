@@ -28,14 +28,15 @@ description: 報告資料の作成を一気通貫で行うスキル。自社デ�
 
 ---
 
-## 2. 見本（`examples/`）を使った構成作成の手順
+## 2. 報告資料から `.pptx` を出力する基本手順
 
 1. **見本の確認**：依頼内容に最も近い見本を `examples/` から少なくとも 1 つ読み込む。
    - 売上・KPI・月次の定例報告 → `examples/monthly-sales-report.md`
    - プロジェクト進捗・課題報告 → `examples/project-progress-report.md`
-2. **情報の整理**：ユーザーのメモやデータから「報告タイトル」「結論サマリー」「詳細スライド」「ネクストアクション」を整理する。
+2. **情報の整理**：ユーザーのメモやデータから「タイトル・サブタイトル」「結論サマリー」「詳細スライド」「ネクストアクション」を整理する。
    - 不足している数値や期限は勝手に創作せず、`【要確認：〇〇】` と明記する。
-3. **見本に沿った構成案の出力**：見本と同じ「表紙 → 結論サマリー → 詳細 → ネクストアクション」の流れでまとめる。
+3. **見本形式で下書きし、`.pptx` に変換出力する（必須）**：
+   - 見本と同じ Markdown 形式（または JSON）で構成を書き出し、必ず `scripts/build_report_pptx.py build` を実行して **`.pptx` ファイルとして出力** する。
 
 ---
 
@@ -43,28 +44,16 @@ description: 報告資料の作成を一気通貫で行うスキル。自社デ�
 
 Python 3.9 以上の標準ライブラリのみで動作します（追加ライブラリ不要）。
 
-### A. 構成 JSON から `.pptx` を新規生成する（`build`）
+### A. Markdown（見本と同じ形式）または JSON から `.pptx` を生成する（`build`）
 
 ```bash
-python3 .agents/skills/report-slide-creator/scripts/build_report_pptx.py build <spec.json> <output.pptx>
-```
+# Markdown から直接 .pptx を生成
+python3 .agents/skills/report-slide-creator/scripts/build_report_pptx.py build <draft.md> <output.pptx>
 
-`spec.json` の形式：
-
-```json
-{
-  "title": "2026年11月度 営業実績報告",
-  "subtitle": "第一営業部 定例報告会｜2026年12月5日",
-  "slides": [
-    {
-      "heading": "結論：売上は目標比108%で達成",
-      "bullets": [
-        "月間売上：5,400万円（目標 5,000万円）",
-        "新規契約件数：18件（目標 15件）"
-      ]
-    }
-  ]
-}
+# 例：見本をそのまま .pptx にしてみる
+python3 .agents/skills/report-slide-creator/scripts/build_report_pptx.py build \
+  .agents/skills/report-slide-creator/examples/monthly-sales-report.md \
+  report.pptx
 ```
 
 ### B. 既存 `.pptx` の中身を読み取る（`read`）

@@ -268,11 +268,82 @@ def build_report_pptx(spec: dict[str, object], output_path: Path) -> int:
     return len(slide_xmls)
 
 
+def parse_markdown_spec(md_text: str) -> dict[str, object]:
+    """Parse a report Markdown draft (matching examples/*.md format) into a slide spec."""
+    title = "報告資料"
+    subtitle = ""
+    slides: list[dict[str, object]] = []
+
+    current_heading = ""
+    current_bullets: list[str] = []
+    in_cover = False
+    in_body = False
+
+    def flush_slide() -> None:
+        nonlocal current_heading, current_bullets
+        if current_heading or current_bullets:
+            slides.append({"heading": current_heading, "bullets": current_bullets})
+        current_heading = ""
+        current_bullets = []
+
+    for raw_line in md_text.splitlines():
+        line = raw_line.rstrip()
+        stripped = line.strip()
+        if not stripped:
+            continue
+
+        if stripped.startswith("## "):
+            if not in_cover and (current_heading or current_bullets):
+                flush_slide()
+            section_title = stripped[3:].strip()
+            in_cover = "表紙" in section_title or stripped.startswith("## スライド1")
+            in_body = False
+            if not in_cover:
+                current_heading = re.sub(r"^スライド\d+[：:]\s*", "", section_title)
+            continue
+
+        if in_cover:
+            m_title = re.match(r"^-\s*\*\*タイトル\*\*[：:]\s*(.+)$", stripped)
+            m_sub = re.match(r"^-\s*\*\*サブタイトル\*\*[：:]\s*(.+)$", stripped)
+            if m_title:
+                title = m_title.group(1).strip()
+            elif m_sub:
+                subtitle = m_sub.group(1).strip()
+            continue
+
+        m_msg = re.match(r"^-\s*\*\*メッセージ\*\*[：:]\s*(.+)$", stripped)
+        if m_msg:
+            current_heading = m_msg.group(1).strip()
+            in_body = False
+            continue
+
+        if re.match(r"^-\s*\*\*本文\*\*[：:]\s*$", stripped):
+            in_body = True
+            continue
+
+        if re.match(r"^\s+-\s+(.+)$", line) or (in_body and stripped.startswith("- ")):
+            bullet = re.sub(r"^-\s+", "", stripped)
+            current_bullets.append(bullet)
+
+    if not in_cover:
+        flush_slide()
+
+    return {"title": title, "subtitle": subtitle, "slides": slides}
+
+
+def load_spec(spec_path: Path) -> dict[str, object]:
+    """Load a slide spec from either .json or .md/.markdown."""
+    text = spec_path.read_text(encoding="utf-8")
+    if spec_path.suffix.lower() in {".md", ".markdown"}:
+        return parse_markdown_spec(text)
+    return json.loads(text)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Report PowerPoint (.pptx) builder & editor")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_build = sub.add_parser("build", help="Build a styled report .pptx from a JSON spec")
+    p_build = sub.add_parser("build", help="Build a styled report .pptx from a Markdown or JSON spec")
     p_build.add_argument("spec", type=Path)
     p_build.add_argument("output", type=Path)
 
@@ -289,7 +360,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.command == "build":
-        spec = json.loads(args.spec.read_text(encoding="utf-8"))
+        spec = load_spec(args.spec)
         count = build_report_pptx(spec, args.output)
         print(f"Built {count} slide(s) -> {args.output}")
         return 0

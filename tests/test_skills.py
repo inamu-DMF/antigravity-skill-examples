@@ -64,6 +64,17 @@ class ReportPptxBuilderTests(unittest.TestCase):
             updated_slides = build_report_pptx.read_pptx(dst)
             self.assertEqual(updated_slides[0]["texts"][0], "2026年12月度 営業実績報告")
 
+    def test_markdown_example_to_pptx(self) -> None:
+        md_example = SKILL_DIR / "examples" / "monthly-sales-report.md"
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "monthly.pptx"
+            spec = build_report_pptx.load_spec(md_example)
+            count = build_report_pptx.build_report_pptx(spec, out)
+            self.assertEqual(count, 4)
+            slides = build_report_pptx.read_pptx(out)
+            self.assertEqual(slides[0]["texts"][0], "2026年11月度 営業実績報告")
+            self.assertIn("売上は目標比108%で達成", slides[1]["texts"][0])
+
 
 if __name__ == "__main__":
     unittest.main()
